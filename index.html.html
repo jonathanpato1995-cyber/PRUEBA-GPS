@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SCMR – Prueba de GPS</title>
+<meta name="claude:search" content="Herramienta de prueba de GPS para una cooperativa de transporte. Registra automáticamente la hora en que un vehículo cruza siete puntos de la ruta Guano–Riobamba usando la ubicación del teléfono. Muestra el estado de cada punto en colores y permite copiar los resultados en formato CSV. Similar a un cronometraje de paradas por geocerca.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f1f3ee;--card:#fff;--ink:#16211b;--mut:#5d6b62;--line:#d5dbd3;--ok:#1b7f48;--obs:#b98900;--bad:#b8322a;--pend:#8b958e;--btn:#16211b;--btnt:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--card:#1b2420;--ink:#eef2ec;--mut:#9aa89f;--line:#2f3b35;--ok:#4cc27f;--obs:#e5b92e;--bad:#ef6b61;--pend:#7d8a82;--btn:#eef2ec;--btnt:#121815}}
+:root[data-theme="dark"]{--bg:#121815;--card:#1b2420;--ink:#eef2ec;--mut:#9aa89f;--line:#2f3b35;--ok:#4cc27f;--obs:#e5b92e;--bad:#ef6b61;--pend:#7d8a82;--btn:#eef2ec;--btnt:#121815}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;padding:14px;max-width:560px;margin:0 auto}
+h1{font-size:1.25rem;margin:4px 0 2px}
+.sub{color:var(--mut);margin:0 0 12px;font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:13px 16px;background:var(--btn);color:var(--btnt);flex:1;min-width:120px;cursor:pointer}
+button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--obs);outline-offset:2px}
+.big{font-size:1.6rem;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lab{color:var(--mut);font-size:.85rem}
+#estado{font-weight:700}
+.pt{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.pt:first-child{border-top:0}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--pend)}
+.dot.ok{background:var(--ok)}.dot.obs{background:var(--obs)}.dot.bad{background:var(--bad)}
+.pt .t{font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+.pt small{display:block;color:var(--mut)}
+label{display:block;font-size:.85rem;color:var(--mut)}
+input{width:100%;font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{width:100%;height:150px;font:12px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+ul{margin:6px 0 0;padding-left:18px}
+li{margin:3px 0}
+.msg{color:var(--bad);font-weight:700}
+</style>
+</head>
+<body>
+<h1>Prueba de GPS: ruta Guano–Riobamba</h1>
+<p class="sub">Deja esta pantalla abierta y encendida durante el recorrido. Cada punto se registra solo.</p>
+
+<div class="card">
+  <div class="row">
+    <button id="bIni">Iniciar ruta</button>
+    <button id="bFin" class="sec" disabled>Finalizar</button>
+  </div>
+  <p id="aviso" class="msg" hidden></p>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <div><div class="lab">Estado</div><div id="estado" class="big">Detenido</div></div>
+    <div><div class="lab">Próximo punto a</div><div id="dist" class="big">–</div></div>
+    <div><div class="lab">Precisión GPS</div><div id="prec" class="big">–</div></div>
+    <div><div class="lab">Velocidad</div><div id="vel" class="big">–</div></div>
+  </div>
+  <div class="lab" style="margin-top:8px">Lecturas válidas: <span id="nOk">0</span> · imprecisas: <span id="nMal">0</span></div>
+</div>
+
+<div class="card" id="puntos"></div>
+
+<div class="card">
+  <strong>Incidencias</strong>
+  <ul id="inc"><li class="lab">Ninguna por ahora.</li></ul>
+</div>
+
+<div class="card">
+  <strong>Parámetros</strong>
+  <div class="grid" style="margin-top:8px">
+    <div><label for="pR">Radio (m)</label><input id="pR" type="number" min="10" value="75"></div>
+    <div><label for="pA">Precisión máxima (m)</label><input id="pA" type="number" min="5" value="30"></div>
+    <div><label for="pD">Permanencia (s)</label><input id="pD" type="number" min="0" value="0"></div>
+  </div>
+  <p class="lab">Permanencia 0 detecta el cruce aunque el bus pase rápido. Los cambios se aplican al iniciar una nueva ruta.</p>
+</div>
+
+<div class="card">
+  <strong>Resultados</strong>
+  <div class="row" style="margin:8px 0">
+    <button id="bCsv" class="sec">Copiar CSV</button>
+    <button id="bNuevo" class="sec">Borrar recorrido</button>
+  </div>
+  <textarea id="csv" readonly placeholder="Aquí aparecerá el CSV del recorrido."></textarea>
+</div>
+
+<script>
+const PUNTOS=[
+ ["Punto inicial",-1.605682,-78.607755],
+ ["Primer punto",-1.607935,-78.623466],
+ ["Segundo punto",-1.607821,-78.633370],
+ ["Tercer punto",-1.607983,-78.645284],
+ ["Cuarto punto",-1.610778,-78.648080],
+ ["Quinto punto",-1.649624,-78.642773],
+ ["Punto final",-1.663888,-78.648314]
+];
+const $=id=>document.getElementById(id);
+const KEY="scmr_prueba_v1";
+let T=null, watchId=null, prev=null, dentroDesde=null, ultimoFix=0, wl=null, timer=null, nOk=0, nMal=0;
+
+function guardar(){try{localStorage.setItem(KEY,JSON.stringify(T))}catch(e){}}
+function cargar(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
+function hora(ms){return new Date(ms).toLocaleTimeString("es-EC",{hour12:false})}
+function dur(s){s=Math.round(s);const m=Math.floor(s/60);return m+" min "+String(s%60).padStart(2,"0")+" s"}
+function xy(lat,lon,p){const k=111320;return [(lon-p[2])*k*Math.cos(p[1]*Math.PI/180),(lat-p[1])*k]}
+function aviso(t){const a=$("aviso");a.hidden=!t;a.textContent=t||""}
+function incidencia(tipo,detalle){
+  if(!T)return;
+  T.inc.push({tipo,detalle,t:Date.now()});guardar();pintarInc();
+}
+function pintarInc(){
+  const ul=$("inc");
+  if(!T||!T.inc.length){ul.innerHTML='<li class="lab">Ninguna por ahora.</li>';return}
+  ul.innerHTML=T.inc.slice(-8).map(i=>"<li>"+hora(i.t)+": "+i.tipo+(i.detalle?" ("+i.detalle+")":"")+"</li>").join("");
+}
+function pintarPuntos(){
+  const h=PUNTOS.map((p,i)=>{
+    const e=T&&T.ev.find(x=>x.i===i);
+    let cls="",tt="Pendiente",sub="";
+    if(e){cls=e.obs?"obs":"ok";tt=hora(e.gps);sub="precisión "+Math.round(e.acc)+" m"+(e.obs?" · con observación":"");
+      const a=T.ev.find(x=>x.i===i-1);if(a)sub+=" · +"+dur((e.gps-a.gps)/1000)}
+    else if(T&&T.fin&&T.estado==="incompleto"){cls="bad";tt="Sin registro"}
+    return '<div class="pt"><span class="dot '+cls+'"></span><div>'+(i+1)+". "+p[0]+"<small>"+sub+'</small></div><div class="t">'+tt+"</div></div>";
+  }).join("");
+  let tot="";
+  if(T&&T.ev.length>1){tot='<div class="pt"><span></span><div>Tiempo desde el primer punto</div><div class="t">'+dur((T.ev[T.ev.length-1].gps-T.ev[0].gps)/1000)+"</div></div>"}
+  $("puntos").innerHTML=h+tot;
+}
+function csv(){
+  if(!T)return "";
+  const L=["punto,nombre,hora_gps,hora_dispositivo,latitud,longitud,precision_m,estado,minutos_desde_anterior"];
+  T.ev.slice().sort((a,b)=>a.i-b.i).forEach(e=>{
+    const a=T.ev.find(x=>x.i===e.i-1);
+    L.push([e.i+1,PUNTOS[e.i][0],new Date(e.gps).toISOString(),new Date(e.dev).toISOString(),e.lat,e.lon,Math.round(e.acc),e.obs?"observacion":"ok",a?((e.gps-a.gps)/60000).toFixed(2):""].join(","));
+  });
+  L.push("");L.push("incidencias");
+  T.inc.forEach(i=>L.push(new Date(i.t).toISOString()+","+i.tipo+","+(i.detalle||"")));
+  return L.join("\n");
+}
+function refrescar(){pintarPuntos();pintarInc();$("csv").value=csv()}
+
+/* Detección de cruce: devuelve el instante (ms) en que la trayectoria entra a la geocerca, o null. */
+function cruce(pto,R,p0,p1){
+  const c=xy(p1.lat,p1.lon,pto), cd=Math.hypot(c[0],c[1]);
+  if(!p0)return cd<=R?p1.t:null;
+  const a0=xy(p0.lat,p0.lon,pto);
+  if(Math.hypot(a0[0],a0[1])<=R)return cd<=R?p1.t:null;
+  const d=[c[0]-a0[0],c[1]-a0[1]];
+  const A=d[0]*d[0]+d[1]*d[1],B=2*(a0[0]*d[0]+a0[1]*d[1]),C=a0[0]*a0[0]+a0[1]*a0[1]-R*R;
+  if(A===0)return null;
+  const disc=B*B-4*A*C;if(disc<0)return null;
+  const t1=(-B-Math.sqrt(disc))/(2*A);
+  if(t1<0||t1>1)return null;
+  return p0.t+t1*(p1.t-p0.t);
+}
+
+function alFix(pos){
+  ultimoFix=Date.now();
+  const q=pos.coords, acc=q.accuracy;
+  $("prec").textContent=Math.round(acc)+" m";
+  $("vel").textContent=q.speed!=null&&!isNaN(q.speed)?Math.round(q.speed*3.6)+" km/h":"–";
+  const f={lat:q.latitude,lon:q.longitude,t:pos.timestamp,acc:acc};
+  if(Math.abs(Date.now()-pos.timestamp)>60000)incidencia("Reloj del dispositivo distinto de la hora GPS","más de 60 s");
+  if(acc>T.cfg.maxAcc){nMal++;$("nMal").textContent=nMal;$("estado").textContent="GPS impreciso";return}
+  nOk++;$("nOk").textContent=nOk;$("estado").textContent="Registrando";
+  const sig=T.ev.length; if(sig>=PUNTOS.length)return;
+  const pto=PUNTOS[sig];
+  const c=xy(f.lat,f.lon,pto);const dist=Math.hypot(c[0],c[1]);
+  $("dist").textContent=dist>=1000?(dist/1000).toFixed(1)+" km":Math.round(dist)+" m";
+  let tCruce=cruce(pto,T.cfg.radio,prev,f);
+  if(tCruce!=null&&T.cfg.perm>0){
+    if(dentroDesde==null)dentroDesde=f.t;
+    tCruce=(f.t-dentroDesde)/1000>=T.cfg.perm?dentroDesde:null;
+  } else if(tCruce==null){dentroDesde=null}
+  if(tCruce!=null){
+    T.ev.push({i:sig,gps:Math.round(tCruce),dev:Date.now(),lat:f.lat,lon:f.lon,acc:acc,obs:acc>T.cfg.maxAcc*0.7});
+    dentroDesde=null;guardar();
+    if(navigator.vibrate)navigator.vibrate(200);
+    if(T.ev.length===PUNTOS.length)finalizar("completo");
+  }
+  prev=f;refrescar();
+}
+function alError(e){
+  const m={1:"Permiso de ubicación denegado",2:"Ubicación no disponible",3:"Tiempo de espera agotado"}[e.code]||"Error de GPS";
+  $("estado").textContent="Sin GPS";aviso(m+". Activa la ubicación y los permisos del navegador.");
+  incidencia(m,"");
+}
+async function pedirPantalla(){
+  try{if("wakeLock" in navigator)wl=await navigator.wakeLock.request("screen")}catch(e){}
+}
+function iniciar(){
+  if(!("geolocation" in navigator)){aviso("Este navegador no ofrece geolocalización.");return}
+  T={id:"R"+Date.now(),ini:Date.now(),fin:null,estado:"en curso",ev:[],inc:[],
+     cfg:{radio:+$("pR").value||75,maxAcc:+$("pA").value||30,perm:+$("pD").value||0}};
+  prev=null;dentroDesde=null;nOk=0;nMal=0;$("nOk").textContent=0;$("nMal").textContent=0;
+  aviso("");guardar();
+  watchId=navigator.geolocation.watchPosition(alFix,alError,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  pedirPantalla();
+  timer=setInterval(()=>{if(T&&!T.fin&&ultimoFix&&Date.now()-ultimoFix>20000){$("estado").textContent="Sin señal";
+    if(!T.sinSenal){T.sinSenal=true;incidencia("Pérdida de señal GPS","más de 20 s sin lecturas")}}else if(T)T.sinSenal=false},5000);
+  $("bIni").disabled=true;$("bFin").disabled=false;$("estado").textContent="Buscando GPS";
+  refrescar();
+}
+function finalizar(est){
+  if(watchId!=null)navigator.geolocation.clearWatch(watchId);
+  watchId=null;clearInterval(timer);
+  try{if(wl)wl.release()}catch(e){}
+  if(!T)return;
+  T.fin=Date.now();T.estado=est||(T.ev.length===PUNTOS.length?"completo":"incompleto");
+  guardar();
+  $("bIni").disabled=false;$("bFin").disabled=true;
+  $("estado").textContent=T.estado==="completo"?"Recorrido completo":"Recorrido incompleto";
+  $("dist").textContent="–";refrescar();
+}
+document.addEventListener("visibilitychange",()=>{
+  if(!T||T.fin)return;
+  if(document.hidden)incidencia("La página pasó a segundo plano","");
+  else{incidencia("La página volvió a primer plano","");pedirPantalla()}
+});
+$("bIni").onclick=iniciar;
+$("bFin").onclick=()=>finalizar();
+$("bCsv").onclick=async()=>{
+  const t=csv();if(!t)return;
+  $("csv").value=t;
+  try{await navigator.clipboard.writeText(t);$("bCsv").textContent="Copiado"}
+  catch(e){$("csv").select();$("bCsv").textContent="Selecciona y copia el texto"}
+  setTimeout(()=>{$("bCsv").textContent="Copiar CSV"},2500);
+};
+$("bNuevo").onclick=()=>{
+  if($("bNuevo").dataset.sure!=="1"){$("bNuevo").dataset.sure="1";$("bNuevo").textContent="Toca otra vez para borrar";
+    setTimeout(()=>{$("bNuevo").dataset.sure="0";$("bNuevo").textContent="Borrar recorrido"},3000);return}
+  $("bNuevo").dataset.sure="0";$("bNuevo").textContent="Borrar recorrido";
+  finalizar("cancelado");T=null;try{localStorage.removeItem(KEY)}catch(e){}
+  $("estado").textContent="Detenido";refrescar();
+};
+T=cargar();
+if(T&&!T.fin){T.fin=Date.now();T.estado="incompleto";incidencia("La página se cerró o recargó durante el recorrido","");guardar()}
+refrescar();
+</script>
+</body>
+</html>
